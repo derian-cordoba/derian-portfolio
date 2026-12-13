@@ -16,7 +16,7 @@ For a leadership story, distinguish personal ownership from team output. Add tea
 
 Record public source attribution and pin implementation evidence to a revision. The gateway capture script asserts its local responses before writing the transcript. Review the recorded revision and any modified-checkout label, then regenerate the replay whenever refreshing the capture. The one-second recovery delay is a demonstration setting, distinct from the ten-second policy in the separate published walkthrough examples.
 
-The Secure Keys commands are documentation-derived examples requiring macOS, Ruby, and Xcode; the integration screenshot comes from the project's documentation. They are not presented as a captured build.
+The Secure Keys commands are examples from the v2.0.1 documentation, pinned to that revision and checked against the released CLI; they require macOS, Ruby, and Xcode and are not presented as a captured build. The study has no screenshot since the XCFramework workflow it showed was deprecated in 2.0.
 
 Keep original media in `public/images/` and a matching optimization source in `src/assets/studies/`. Verify dimensions, localized alt text, attribution, mobile layout, and enlargement. The build fails when a study's optimization source is absent. The browser retains the full original for enlargement while article images use responsive AVIF/WebP sources.
 

@@ -3,70 +3,68 @@ locale: es
 studyId: secure-keys
 kind: project
 order: 5
-title: 'Secure Keys: automatización de configuración para iOS'
-description: Una herramienta de Ruby para generar frameworks de configuración de iOS a partir de secretos locales y de integración continua.
+title: 'Secure Keys: secretos en tiempo de compilación para iOS'
+description: Una herramienta de Ruby que cifra claves de API dentro de una aplicación de iOS en cada compilación de Xcode, leyéndolas de Keychain en local o de variables de entorno en CI, para que nunca estén en el repositorio.
 organization: Proyecto independiente de código abierto
 role: Autor del proyecto
 period: Desarrollo de código abierto
-tags: [Ruby, Swift, CI/CD]
-result: Local → CI → iOS
-resultLabel: un flujo repetible de generación de frameworks
+tags: [Ruby, Swift, Xcode, CI/CD]
+result: '0'
+resultLabel: nombres de secretos, valores en texto plano o claves AES completas encontrados por la prueba de fugas sobre el binario sin símbolos
 visual: secure-keys
 repository: https://github.com/derian-cordoba/secure-keys
-media:
-  src: /images/secure-keys-xcode.png
-  alt: 'Xcode con SecureKeys.xcframework configurado como Embed and Sign'
-  caption: 'Captura de integración de la documentación del proyecto que muestra el framework generado añadido a un destino de Xcode.'
-  source: https://github.com/derian-cordoba/secure-keys/blob/20984ae482046ab2562726d38b2ba3646d782eb4/docs/assets/add-xcframework-to-ios-project/third-step-result.png
-  width: 1910
-  height: 376
 ---
 
 ## El problema
 
-La configuración de compilación de iOS debe funcionar tanto en el equipo de desarrollo como en integración continua. Repetir la configuración manualmente puede dificultar la reproducción de los distintos entornos.
+Una aplicación de iOS suele necesitar claves del lado del cliente: analítica, mapas, claves públicas de API. Guardarlas en el repositorio las expone a cualquiera con acceso al código, y configurarlas a mano en cada equipo y en cada ejecutor de CI es difícil de reproducir.
 
-Secure Keys reúne el proceso de generación de configuración en una herramienta de línea de comandos.
+Secure Keys saca esos valores del repositorio y los lleva a la compilación. La versión 1 generaba un XCFramework. Al reforzarlo, medí lo que un framework compilado ocultaba en realidad: los nombres de las claves se leían con `strings` y la clave AES estaba junto al texto cifrado. La versión 2 reemplaza ese enfoque.
 
 ## Cómo funciona
 
-La herramienta de Ruby lee los valores proporcionados desde macOS Keychain en el entorno local o desde variables de entorno en CI. Cifra los valores con AES-256-GCM, genera una API de Swift y construye un XCFramework para la aplicación de iOS.
+`secure-keys source install --target MyApp` añade una fase Run Script que se ejecuta primero en cada compilación. Lee la lista de nombres y sus valores desde macOS Keychain en local, o desde variables de entorno en CI. Después escribe un archivo Swift ignorado por git que se compila directamente en el destino de la aplicación; no hay framework que enlazar ni nada que importar.
 
-El proceso documentado permite conjuntos de configuración distintos, rutas de salida y comparación de listas de claves entre entornos. Las opciones de distribución incluyen RubyGems y Homebrew.
+Cada secreto se cifra con su propia clave AES-256-GCM. La clave se guarda como dos partes XOR aleatorias en extremos opuestos del archivo generado, y los secretos son propiedades estáticas de un enum sin casos, porque los nombres de los casos de un enum siguen siendo legibles en un binario sin símbolos. Una función basada en `KeyPath`, `key(for: \.apiKey)`, convierte un nombre mal escrito en un error de compilación.
+
+Un modo redactado opcional envuelve cada secreto en un tipo que se imprime como `<redacted>`. Con `--strict`, imprimir, interpolar o registrar un secreto hace fallar la compilación mediante sobrecargas obsoletas y `-Werror DeprecatedDeclaration`. Un comando de lint señala secretos pasados a llamadas de `print` o `Logger`, y los entornos con nombre asocian cada configuración de compilación de Xcode a un conjunto de secretos distinto. Se distribuye por RubyGems y Homebrew.
 
 ## Prueba el flujo de generación
 
-En macOS con Ruby 3.3 o posterior y las herramientas de línea de comandos de Xcode, ejecuta este ejemplo desde el directorio de un proyecto iOS. Usa un origen de API ilustrativo y no requiere crear credenciales ni escribir en Keychain.
+En macOS con Ruby 3.3 o posterior y Xcode instalado, este ejemplo genera el código Swift sin un proyecto de Xcode. Usa un origen de API ilustrativo y un valor de demostración, así que no requiere credenciales reales ni escribe en Keychain.
 
 ```sh
 gem install secure-keys
-SECURE_KEYS_IDENTIFIER=apiOrigin APIORIGIN=https://example.invalid secure-keys --ci
+SECURE_KEYS_IDENTIFIER=apiOrigin,analyticsKey \
+APIORIGIN=https://example.invalid ANALYTICSKEY=demo-analytics-key \
+secure-keys source --ci --output SecureKeys.swift
 ```
 
-La salida documentada es `.secure-keys/SecureKeys.xcframework`. Añade el framework al destino de la aplicación, como se muestra arriba, y lee el valor generado desde Swift:
+Compila el archivo generado junto con tu código y lee los valores:
 
 ```swift
-import SecureKeys
-
-let apiOrigin = SecureKey.apiOrigin.decryptedValue
+let apiOrigin = SecureKeys.apiOrigin
+let analyticsKey = key(for: \.analyticsKey) // Swift 6.1+
 ```
 
-Es un ejemplo de uso reproducible de la [documentación fijada a una revisión](https://github.com/derian-cordoba/secure-keys/blob/20984ae482046ab2562726d38b2ba3646d782eb4/README.md), no una transcripción de compilación capturada. Crear un XCFramework requiere las herramientas de Apple; el portafolio no ejecuta comandos Ruby.
+En una aplicación, `secure-keys source install --target MyApp` ejecuta la misma generación en cada compilación. Es un ejemplo de uso basado en la [documentación fijada a la versión 2.0.1](https://github.com/derian-cordoba/secure-keys/blob/80413bac07070ef096305d2df519f272b4afcbd5/README.md), comprobado con la herramienta publicada, no una transcripción de compilación capturada. El portafolio no ejecuta comandos de Ruby ni de Swift.
 
 ## Decisiones y límites
 
-**Adaptarse al origen.** Keychain y las variables de entorno de CI sirven a contextos de ejecución diferentes; la herramienta los incorpora a un mismo proceso de generación.
+**Medir antes de confiar.** El rediseño partió de inspeccionar el resultado compilado en lugar de suponer que el cifrado bastaba. Una prueba de fugas compila el archivo generado con `swiftc -O`, elimina los símbolos del binario y falla si aparece un nombre, un valor en texto plano o una clave completa.
 
-**Generar un artefacto utilizable.** Producir un XCFramework conecta la herramienta con la compilación de la aplicación, sin dejar la integración como una tarea manual sin documentar.
+**Generar en cada compilación, no en cada versión.** Una fase Run Script mantiene el archivo generado fuera de git y da claves nuevas a cada compilación. El modo XCFramework sigue funcionando en la versión 2.0 con un aviso de obsolescencia, para que quien ya lo usa migre a su ritmo.
 
-**Hacer explícitos los entornos.** Los conjuntos de configuración con nombre ayudan a describir qué claves pertenecen a cada contexto de compilación.
+**Convertir las fugas en un problema del compilador.** La mayoría de las fugas reales vienen de un `print` de depuración o de una línea de registro. Los modos redactado y estricto llevan esa comprobación al sistema de tipos en lugar de depender de la revisión de código.
+
+**Hacer explícito el camino seguro.** Las claves marcadas como `server_only` y los valores que parecen credenciales de producción se rechazan salvo que el usuario lo permita expresamente.
 
 ## Alcance de seguridad
 
-Los valores cifrados incluidos en una aplicación cliente siguen siendo recuperables por un atacante con la capacidad suficiente. Este proceso no convierte una aplicación de iOS en una bóveda segura ni sustituye la gestión de secretos en el servidor.
+Los valores cifrados incluidos en una aplicación cliente siguen siendo recuperables por un atacante con la capacidad suficiente, por ejemplo interceptando el descifrado en tiempo de ejecución en un dispositivo con jailbreak. Secure Keys encarece la extracción estática; no convierte una aplicación de iOS en una bóveda segura ni sustituye la gestión de secretos en el servidor.
 
-Las claves que deben permanecer confidenciales pertenecen a un backend de confianza. El valor del proyecto es automatizar la compilación y gestionar la configuración, teniendo presente ese límite del cliente.
+Las claves que deben permanecer confidenciales, como credenciales de pago o de administración, pertenecen a un backend de confianza. El valor del proyecto es mantener los secretos fuera del repositorio, automatizar la compilación y hacer visibles las fugas accidentales, teniendo presente ese límite del cliente.
 
 ## Evidencia
 
-El repositorio público documenta la instalación, el uso de la herramienta, la generación de frameworks y la gestión de entornos. Aquí no se afirma adopción en producción ni certificación de seguridad.
+El repositorio público en la [versión 2.0.1](https://github.com/derian-cordoba/secure-keys/tree/80413bac07070ef096305d2df519f272b4afcbd5) documenta la instalación, la generación en la fase de compilación, el modo redactado y la gestión de entornos, e incluye la [prueba de fugas sobre el binario](https://github.com/derian-cordoba/secure-keys/blob/80413bac07070ef096305d2df519f272b4afcbd5/spec/generation/binary_leak_spec.rb). Una [guía interactiva](https://derian-cordoba.github.io/secure-keys/) recorre el archivo generado. Aquí no se afirma adopción en producción ni certificación de seguridad.

@@ -140,7 +140,7 @@ export const en = {
   serverHtml: 'Server HTML',
   browserState: 'Browser state',
   assignmentFlow: 'Illustrative assignment flow',
-  secureKeysTitle: 'From configuration to artifact',
+  secureKeysTitle: 'From Keychain to every build',
   keychainCi: 'Keychain / CI',
   swiftApi: 'Swift API',
   demoTitle: 'When a dependency fails',

@@ -145,7 +145,7 @@ export const es = {
   serverHtml: 'HTML del servidor',
   browserState: 'Estado del navegador',
   assignmentFlow: 'Flujo ilustrativo de asignación',
-  secureKeysTitle: 'De la configuración al artefacto',
+  secureKeysTitle: 'Del Keychain a cada compilación',
   keychainCi: 'Keychain / CI',
   swiftApi: 'API de Swift',
   demoTitle: 'Cuando falla una dependencia',
