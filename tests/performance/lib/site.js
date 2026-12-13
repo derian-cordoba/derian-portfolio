@@ -20,9 +20,11 @@ export function requestPage(route) {
     });
 
     check(response, {
-      'responds with a successful status': (res) => res.status >= 200 && res.status < 400,
+      'responds with a successful status': (res) =>
+        res.status >= 200 && res.status < 400,
       'returns HTML for page routes': (res) =>
-        route.name === 'robots' || res.headers['Content-Type']?.includes('text/html'),
+        route.name === 'robots' ||
+        res.headers['Content-Type']?.includes('text/html'),
     });
   });
 }

@@ -28,4 +28,11 @@ export default defineConfig(
       'prefer-const': 'error',
     },
   },
+  {
+    // k6 scripts run in the k6 runtime, which provides these globals.
+    files: ['tests/performance/**/*.js'],
+    languageOptions: {
+      globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' },
+    },
+  },
 );
